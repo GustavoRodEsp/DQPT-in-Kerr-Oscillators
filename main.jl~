@@ -1,0 +1,1147 @@
+module main
+push!(LOAD_PATH, pwd())
+using LinearAlgebra
+using DifferentialEquations
+include("modules/wigner.jl")
+include("modules/build.jl")
+include("modules/opendynamics.jl")
+include("modules/fisher.jl")
+using .wigner
+using .build
+using .opendynamics
+using .fisher
+using Printf
+using DelimitedFiles
+using Arpack
+using SparseArrays
+using ExponentialUtilities
+
+#Nfock, N L, utilizados para el calculo de rate functions/QFI: 70, 600, 40
+#Nfock, N L, utilizados para el calculo de wigner functions, open modul: 60, 600, 40
+#Nfock, N L, utilizados para el calculo de wigner functions, 1st fig: 40, 500, 10
+
+
+Nfock=80
+#Nfock=80         # Size of the Fock space
+N=800            # Finite differences
+L=40             # Size of the phase space
+#xav=-2.0         # Average position of the initial coherent state
+#pav=2.0          # Average momentum of the initial coherent state
+Delta=-10.0      # Parameter of the Kerr Hamiltonian
+epsilon0=0.207     # Quench parameter of the Kerr Hamiltonian  (initial)
+epsilonf=0.97     # Quench parameter of the Kerr Hamiltonian (final)
+K=1.0           # Parameter of the Kerr Hamiltonian
+nis = 1          # initial state (NFock-1)
+tm = 4.0        # Maximum time for survival probability
+tint = 0.01      # Time interval for the SP and LE
+nshots = 410       # Number of shoots for the Wigner function
+tint2 = 0.1      # Time interval for the Wigner function shoots
+#tint2 = 0.98    # Time interval for the Wigner function shoots
+dper = 2.57/5    # period of the drive
+dpar = 0*1.0     # amplitude of the drive
+acc = 1e-17      # Accuraccy goal for the differential equations
+
+#optimo hasta el momento: dper=4.1/8, dpar=0.6
+# optimo siguiendo logica: (2.57/5)
+
+
+#  ------ Caulculating Open dynamics----------------
+timep=[(i-1)*tint2 for i in 1:nshots]
+#outputlist=["output5/wignerfunction"*string(i-1)*"_out.dat" for i in 1:nshots] activar esta
+#HH = build.HamiltonianKerr(Nfock,Delta,epsilonf,K)
+#rho0 = build.initialrhoquench(Nfock,epsilon0,Delta,K)
+
+
+#**********************************DEFINING OPERATORS ************************************
+Iop = Matrix{ComplexF64}(I, Nfock+1, Nfock+1)
+a    = build.anhilation(Nfock)
+ad   = transpose(a)
+a2   = a*a
+ad2  = ad*ad
+pop  = -im/sqrt(2)*(a-ad)
+xop  = (1/sqrt(2))*(a+ad)
+nop   = ad*a
+dop   = ad*a
+Aop  = nop
+sigma = nop
+
+#jumpop = [a2,a]		     # Jump operators
+#jumppar = [0.0 , 0.0]      # Jump parameters
+#jumppar = [0.0 , 0.0]      # Jump parameters
+
+#******************************************************************************************
+
+
+
+
+
+
+
+#*********************************SPARSE OPERATORS ****************************************
+as = build.destroy_sparse(Nfock)
+ads = adjoint(as)
+
+as2=as*as
+ads2=ads*ads
+n1s= ads*as
+n2s=ads2*as2
+n3s=as2+ads2
+pops = -1*im/sqrt(2.0)*(as-ads)
+xops = 1/sqrt(2.0)*(as+ads)
+jumpop = [as2,as]
+jumppar = [0.09,0.001]
+#*******************************************************************************************
+
+
+
+
+
+
+
+#=
+#**************************************** QUANTUM (NON-DISSIPATIVE) QUANTITIES ************************************
+Nexp = tr(rho0*nop)
+sp = opendynamics.survivalp(Nfock,HH,rho0,jumppar,jumpop,dop,dpar,dper,Aop,sigma,tm,tint,acc)
+#sensitivity=opendynamics.sens(Nfock,HH,rho0,jumppar,jumpop,dop,dpar,dper,a,ad,tm,tint,acc)
+#qfioptimo=opendynamics.optFisher(Nfock,HH,rho0,jumppar,jumpop,dop,dpar,dper,xop,pop,tm,tint,acc)
+#wopen = opendynamics.wigneropen_t(Nfock,HH,rho0,timep,L,N,K,jumppar,jumpop,dpar,dop,dper,acc,outputlist)
+#******************************************************************************************************************
+=#
+
+
+
+
+
+
+#=
+#**************************************** QUANTUM FIDELITY IN DYNAMICS**********************************************
+
+#---------------initial state----------------
+H1 = (-Delta) * n1s
+rho0 = build.initialrhoGS(Matrix(H1))
+#--------------------------------------------
+
+HH  = -Delta * n1s +  n2s - 9.0 * n3s
+rhoGS = build.initialrhoGS(Matrix(HH))
+jumpop = [as2,as]
+
+#for i in 0.0:0.01:0.01
+for i in [0.0, 0.01, 0.03, 0.09]
+
+jumppar = [i,0.001]
+
+L1 = opendynamics.Lindbladian_sparse(HH,jumppar,jumpop)
+rhoss = opendynamics.steadystate_linear(HH, L1)
+
+filename = "output/last/qpt/DistintKappa2/k=0.5/FigSuplemental/F_kappa2=$(round(i,digits=2))-k=$(K).dat"
+
+fide = opendynamics.dinamicaRK_multiFid(HH, rho0, rhoss, rhoGS, jumppar, jumpop, tm, acc, filename)
+end
+#******************************************************************************************************************
+=#
+
+
+
+
+#=
+#**************************************** QUANTUM FIDELITY IN DYNAMICS**********************************************
+
+#---------------initial state----------------
+H1 = (-Delta) * n1s
+rho0 = build.initialrhoGS(Matrix(H1))
+#--------------------------------------------
+
+
+for i in 0.2:0.2:10.0
+HH  = -Delta * n1s +  n2s - i * n3s
+rhoGS = build.initialrhoGS(Matrix(HH))
+L1 = opendynamics.Lindbladian_sparse(HH,jumppar,jumpop)
+rhoss = opendynamics.steadystate_linear(HH, L1)
+
+filename = "output/last/qpt/NoDoublePhoton/k=0.5-kappa1=0.001/F_eps=$(round(i,digits=2))-k=$(K).dat"
+
+#filename = "output/last/COHERENT-SELECTION/Fidel-eps=8.0-K=1.0-r=min-theta=2pi_3-kappa2=0.05-kappa1=0.01.dat"
+
+fide = opendynamics.dinamicaRK_multiFid(HH, rho0, rhoss, rhoGS, jumppar, jumpop, tm, acc, filename)
+end
+#******************************************************************************************************************
+=#
+
+
+
+
+#=
+#******************************************** EXPECTATION VALUES AT SPECIFIC VALUE (JUST ONE TIME) ***************************
+    r=0.0
+    #r = sqrt((Delta + 2.0*epsilonf)/K)
+    theta = pi
+    xav  = r*cos(theta)
+    pav  = r*sin(theta)
+    psi  = build.coherentstate(Nfock,xav,pav)
+    rho0 = psi * psi'
+
+    #e2 = 8.2
+    open("output/last/qpt/data-figure.dat", "w") do io
+    for i in 0.1:0.1:9.0
+    tt = 7.9540   # time for the Wigner function
+    HH  = -Delta * n1s + K * n2s -  i * n3s
+    HH2 = K*HH
+    #L1 = opendynamics.Lindbladian_sparse(HH2,jumppar,jumpop)
+    #rhot = opendynamics.lindblandDynamics(L1,rho0,tt)
+    rhot = opendynamics.rho_at_time(HH2, rho0, jumppar, jumpop, tt; acc=1e-8) 
+    expecH = real(tr(HH2 * rhot))
+    expecN = real(tr(n1s * rhot))
+
+    outfile = "output/last/qpt/wffig/wignerfunction$(round(i, digits=2))-$(round(tt, digits=3))_out.dat"
+    wopen = opendynamics.wigner_from_rho0(Nfock, rhot, L, N, K, outfile)
+    println(io,i," ",round(real(expecH), digits=8), " ", round(real(expecN), digits=8), " " , tt )
+    end
+    end
+    #println("e2= ", e2 , " " , "tmax= ", tt , " " , "<H>= " , round(real(expecH), digits=8) , " ", "<N>= ", round(real(expecN), digits=8))
+    
+#*********************************************************************************************************************
+=#
+
+
+
+
+
+
+
+#=
+#**************************************** QUANTUM FIDELITY IN DYNAMICS2**********************************************
+xav  = -1*(sqrt((Delta + 2.0*epsilonf)/K))
+pav  = 0.0
+HH  = -Delta * n1s + K * n2s - epsilonf * n3s
+HH2 = K * HH
+psi  = build.coherentstate_fock(Nfock,xav,pav)
+rho0 = psi * psi'
+#rho2 = build.initialrhoGS(HH2)
+L1 = opendynamics.Lindbladian_sparse(HH2,jumppar,jumpop)
+rhoss = opendynamics.steadystate_linear(HH2, L1)
+ts = vcat(0.0, 10.0 .^ range(-4, log10(tm), length=300))
+fide = opendynamics.lindblad_dynamics_krylov(L1, rho0, rhoss, ts)
+#******************************************************************************************************************
+=#
+
+
+
+
+
+
+
+
+#=
+#**************************************** QUANTUM FIDELITY IN DYNAMICS2**********************************************
+pav  = 1*(sqrt((Delta + 2.0*epsilonf)/K))
+xav  = 0.0
+HH  = -Delta * n1s + K * n2s - epsilonf * n3s
+HH2 = K * HH
+psi  = build.coherentstate(Nfock,xav,pav)
+rho0 = psi * psi'
+#rho2 = build.initialrhoGS(HH2)
+L1     = opendynamics.Lindbladian_sparse(HH2, jumppar, jumpop)
+Ld = Matrix(L1)
+rhoss = opendynamics.steadystate_linear(HH2, L1)
+rhob = sqrt(rhoss)
+
+ts = vcat(0.0, 10.0 .^ range(-4, log10(tm), length=300))
+
+Nts = length(ts)
+
+open("output/fidelidadCon-rhoss-e2=8.0-v2.dat", "w") do io
+    for (k, t) in enumerate(ts)
+
+        rhot = opendynamics.lindblandDynamics(Ld, rho0, t)
+        fidinst = tr(sqrt(rhob * rhot * rhob))
+        println(io, t, " ", round(real(fidinst), digits=8))
+
+        println("t = $(round(t, digits=4))   ($k / $Nts)")
+    end
+end
+
+
+#******************************************************************************************************************
+=#
+
+
+
+
+
+#=
+#******************************************* WIGNER FUNCTION (NON - DISSIPATIVE) FOR GROUND STATE********************
+for i in 0.1:0.1:11.0
+    HH = build.HamiltonianKerr(Nfock, Delta, i, K)
+    outfile = "outputQPT/K=0.1/wignerfunction$(round(i, digits=2))_out.dat"
+    rho0 = build.initialrhoGS(HH)
+    Nexp = 1.0
+    wopen = opendynamics.wigner_from_rho0(Nfock, rho0, L, N, K, outfile, eps=1e-16)
+end
+#******************************************************************************************************************
+=#
+
+
+
+
+
+
+
+
+#=
+#******************************************** WIGNER FUNCTION FOR STEADY STATES *************************************
+ivalues = [2.0, 5.0]
+for i in 0.1:0.1:11.0
+    HH = build.HamiltonianKerr(Nfock,Delta,i,K)
+    HH2 = K*HH
+    #	if i <= 5.0
+    #   	   min = 0.0
+    #	else
+    #	    min = sqrt((Delta + 2*i)/K)
+    #	end
+    #two = a2 - min^2*Iop
+    #jumpop = [a2, a]
+    outfile = "outputDoublea/kappa-a2=0.001-a=0.01/k=1.0/wignerfunction$(round(i, digits=2))_out.dat"
+    L1 = opendynamics.Lindbladian(HH2,jumppar,jumpop)
+    rhoss = opendynamics.steadystate(HH2,L1)
+    wopen = opendynamics.wigner_from_rho0(Nfock, rhoss, L, N, K, outfile)
+end
+#*********************************************************************************************************************
+=#
+
+
+
+
+
+
+
+#=
+#******************************************** WIGNER FUNCTION FOR OPEN DYNAMICS (JUST ONE TIME) ***************************
+    r=0.0
+    #r = sqrt((Delta + 2.0*epsilonf)/K)
+    theta = pi
+    xav  = r*cos(theta)
+    pav  = r*sin(theta)
+
+
+    tt = 9.085 # time for the Wigner function
+    HH  = -Delta * n1s + K * n2s - epsilonf * n3s
+    HH2 = K*HH
+    L1 = opendynamics.Lindbladian_sparse(HH2,jumppar,jumpop)
+    psi  = build.coherentstate(Nfock,xav,pav)
+    rho0 = psi * psi'
+    rhot = opendynamics.lindblandDynamics(L1,rho0,tt)
+    outfile = "output/last/wignerfunctions/wignerfunction$(round(tt, digits=3))_out.dat"
+    wopen = opendynamics.wigner_from_rho0(Nfock, rhot, L, N, K, outfile)
+#*********************************************************************************************************************
+=#
+
+
+
+
+#=
+#******************************************** WIGNER FUNCTION FOR OPEN DYNAMICS (MULTIPLE TIMES) ***************************
+    
+using Printf
+
+mkpath("output/last/wignerfunctions/k=0.5/")
+
+H1 = -Delta * n1s
+rho0 = build.initialrhoGS(Matrix(H1))
+jumpop = [as2,as]
+
+#tt = 10.163   # time for the Wigner function
+
+for i in [0.0, 0.01, 0.03, 0.09]
+
+jumppar = [i,0.001]
+
+
+for tt in [0.0,0.01,0.1,5.7626,400]
+
+    HH = -Delta * n1s + K * n2s - 8.0 * n3s
+
+    rhot = opendynamics.rho_at_time(HH, rho0, jumppar, jumpop, tt; acc)
+
+    epslabel = @sprintf("%.2f", 8.0)
+    tlabel = @sprintf("%.3f", tt)
+
+    outfile = "output/last/wignerfunctions/k=0.5/wignerfunction-kappa2=$(i)-$(tlabel)_out.dat"
+    wopen = opendynamics.wigner_from_rho0(Nfock, rhot, L, N, K, outfile)
+
+end
+end
+#*********************************************************************************************************************
+=#
+
+
+
+#=
+#**************************************************************************************************************************
+filename = "/home/gustavo/output_semiclassicalv2.dat"
+
+raw = readdlm(filename)
+
+# Quitar encabezado
+data = raw[2:end, :]
+
+# Convertir a Float64
+data = Float64.(data)
+
+epsvals = data[:, 1]
+xs      = data[:, 2]
+ps      = data[:, 3]
+Hcl     = data[:, 4]
+Nexp    = data[:, 5]
+
+# ============================
+# Parámetros
+# ============================
+
+Keff = 0.001
+
+outdir = "output/last/qpt/K=$(Keff)/WF"
+mkpath(outdir)
+
+# Lista donde guardaremos información de cada cálculo
+results = []
+
+# ============================
+# Loop sobre todos los epsilon
+# ============================
+#post = findall(epsvals .> 5.0)
+
+ #   for i in post[1:40]
+  #  println(i, "  eps = ", epsvals[i], "  x = ", xs[i], "  p = ", ps[i])
+   # end
+
+for i in eachindex(epsvals)
+
+    eps = epsvals[i]
+    xc  = xs[i]
+    pc  = ps[i]
+
+    # Solo región postcrítica
+    if eps <= 5.0
+        continue
+    end
+
+    println("Calculando epsilon = ", eps)
+    println("x_c = ", xc, ", p_c = ", pc)
+
+    # Estados coherentes centrados en ±(xc, pc)
+    ket_plus  = build.coherentstatev2(Nfock,  xc,  pc, Keff)
+    ket_minus = build.coherentstatev2(Nfock, -xc,  pc, Keff)
+
+    # Estado gato par
+    psi_cat = ket_plus + ket_minus
+    psi_cat = psi_cat / norm(psi_cat)
+
+    # Matriz densidad
+    rho_cat = psi_cat * psi_cat'
+
+    # Nombre del archivo
+    outfile = "$(outdir)/wignerfunction-Keff=$(Keff)-e2=$(round(eps, digits=2))_out.dat"
+
+    # Calcular Wigner
+    wopen = opendynamics.wigner_from_rho0(Nfock, rho_cat, L, N, Keff, outfile)
+
+    # Guardar datos útiles
+    push!(results, (eps=eps, xc=xc, pc=pc, outfile=outfile))
+
+end
+
+
+#**************************************************************************************************************************
+=#
+
+#=
+#******************************************** WIGNER FUNCTION FOR OPEN DYNAMICS (MULTIPLE TIMES) *************************************
+ivalues = [2.0, 5.0]
+for i in 0.1:0.1:11.0
+    HH = build.HamiltonianKerr(Nfock,Delta,i,K)
+    HH2 = K*HH
+    #	if i <= 5.0
+    #   	   min = 0.0
+    #	else
+    #	    min = sqrt((Delta + 2*i)/K)
+    #	end
+    #two = a2 - min^2*Iop
+    #jumpop = [a2, a]
+    outfile = "outputDoublea/kappa-a2=0.001-a=0.01/k=1.0/wignerfunction$(round(i, digits=2))_out.dat"
+    L1 = opendynamics.Lindbladian(HH2,jumppar,jumpop)
+    rhoss = opendynamics.steadystate(HH2,L1)
+    wopen = opendynamics.wigner_from_rho0(Nfock, rhoss, L, N, K, outfile)
+end
+#*********************************************************************************************************************
+=#
+
+
+
+
+
+
+
+
+
+#=
+#******************************* <H>_ss: state energy with steady state ************************************
+jumpop = [as,ads]
+
+open("output/steadystateSPARSE-kappa=0.01-k=1.0.dat", "w") do io
+    for (k, i) in enumerate(0.1:0.1:14.0)
+        println("Iteración $k, parámetro = $i")
+
+        HH  = -Delta * n1s + K * n2s - i * n3s
+        HH2 = K * HH
+
+        L     = opendynamics.Lindbladian_sparse(HH2, jumppar, jumpop)
+        rhoss = opendynamics.steadystate_sparse(HH2, L)
+        expecH = tr(HH2 * rhoss)
+
+        println(io, i, " ", round(real(expecH), digits=8))
+    end
+end
+#***********************************************************************************************************
+=#
+
+
+
+
+#=
+#*********************************QFI FOR TRANSIENT DYNAMICS ******************************************************
+# ======================================================
+# QFI Operators
+# It is better to have dense operators (faster)
+# ======================================================
+
+A_n   = Matrix(n1s)
+A_n2  = A_n * A_n
+
+A_p   = Matrix(pops)
+A_p2  = A_p * A_p
+
+A_x   = Matrix(xops)
+A_x2  = A_x * A_x
+
+# ======================================================
+# FUNCTION WHERE QFI USES SPECTRAL DECOMPOSITION
+# ======================================================
+function QFI_from_eigendecomp(eigval, eigvec, A, A2; epsilon=1e-8)
+    N = length(eigval)
+
+    # transformar operador a la base propia de rho
+    Aeig  = eigvec' * A  * eigvec
+    A2eig = eigvec' * A2 * eigvec
+
+    suma1 = 0.0
+    suma2 = 0.0
+
+    # Diagonal terms
+    for m in 1:N
+        pm = real(eigval[m])
+        if pm > epsilon
+            expA  = Aeig[m, m]
+            expA2 = A2eig[m, m]
+            varA  = real(expA2 - expA^2)
+            suma1 += pm * varA
+        end
+    end
+
+    # Non-diagonal terms: just m < n
+    for m in 1:N-1
+        pm = real(eigval[m])
+        if pm <= epsilon
+            continue
+        end
+
+        for n in m+1:N
+            pn = real(eigval[n])
+            if pn <= epsilon
+                continue
+            end
+
+            denom = pm + pn
+            if denom > epsilon
+                suma2 += real((pm * pn / denom) * abs2(Aeig[m, n]))
+            end
+        end
+    end
+    return 4*suma1 - 16*suma2
+end
+
+open("output/last/qpt/DistintKappa2/k=0.5/kappa2=0.06/QFI-K=0.5-evaluatedAtkappa2=0.03optim.dat", "w") do io
+    println(io, "# ep   <H>  <N>  QFI_n  QFI_x   QFI_p")
+
+    vals = collect(2.0:0.1:8.0)
+    Ntot = length(vals)
+
+     H1 = -Delta * n1s 
+    rho0 = build.initialrhoGS(Matrix(H1))
+
+    for (k, i) in enumerate(vals)
+        print("\rIteración $k / $Ntot, parámetro = $i")
+        flush(stdout)
+        HH  = -Delta * n1s + K * n2s - i * n3s
+
+        tt = 17.1711   # time for the Wigner function
+    	#L1 = opendynamics.Lindbladian_sparse(HH2,jumppar,jumpop)
+    	#rhot = opendynamics.lindblandDynamics(L1,rho0,tt)
+	rhot = opendynamics.rho_at_time(HH, rho0, jumppar, jumpop, tt; acc=1e-8)
+
+        # observable
+        expecH = tr(HH * rhot)
+	expecN = tr(n1s * rhot)
+	
+        # ==================================================
+        # Single diagonalization
+        # ==================================================
+        eig = eigen(Hermitian(Matrix(rhot)))
+        eigval = eig.values
+        eigvec = eig.vectors
+
+        # limpiar residuos numéricos pequeños negativos
+        eigval = max.(real.(eigval), 0.0)
+
+        # renormalizar por seguridad
+        s = sum(eigval)
+        if s > 0
+            eigval ./= s
+        end
+
+        # ==================================================
+        # QFI with N, X, P generators
+        # ==================================================
+        QFI_n = QFI_from_eigendecomp(eigval, eigvec, A_n, A_n2)
+        QFI_x = QFI_from_eigendecomp(eigval, eigvec, A_x, A_x2)
+	QFI_p = QFI_from_eigendecomp(eigval, eigvec, A_p, A_p2)
+
+        println(io,
+            i, " ",
+            round(real(expecH), digits=8), " ",
+	    round(real(expecN), digits=8), " ",
+            round(real(QFI_n), digits=8), " ",
+	    round(real(QFI_x), digits=8), " ",
+            round(real(QFI_p), digits=8)
+        )
+    end
+end
+
+println()
+#******************************************************************************************************
+=#
+
+
+
+
+
+
+#=
+#*********************************QFI FOR STEADY-STATES ******************************************************
+# ======================================================
+# QFI Operators
+# It is better to have dense operators (faster)
+# ======================================================
+
+A_n   = Matrix(n1s)
+A_n2  = A_n * A_n
+
+A_p   = Matrix(pops)
+A_p2  = A_p * A_p
+
+A_x   = Matrix(xops)
+A_x2  = A_x * A_x
+
+# ======================================================
+# FUNCTION WHERE QFI USES SPECTRAL DECOMPOSITION
+# ======================================================
+function QFI_from_eigendecomp(eigval, eigvec, A, A2; epsilon=1e-8)
+    N = length(eigval)
+
+    # transformar operador a la base propia de rho
+    Aeig  = eigvec' * A  * eigvec
+    A2eig = eigvec' * A2 * eigvec
+
+    suma1 = 0.0
+    suma2 = 0.0
+
+    # Diagonal terms
+    for m in 1:N
+        pm = real(eigval[m])
+        if pm > epsilon
+            expA  = Aeig[m, m]
+            expA2 = A2eig[m, m]
+            varA  = real(expA2 - expA^2)
+            suma1 += pm * varA
+        end
+    end
+
+    # Non-diagonal terms: just m < n
+    for m in 1:N-1
+        pm = real(eigval[m])
+        if pm <= epsilon
+            continue
+        end
+
+        for n in m+1:N
+            pn = real(eigval[n])
+            if pn <= epsilon
+                continue
+            end
+
+            denom = pm + pn
+            if denom > epsilon
+                suma2 += real((pm * pn / denom) * abs2(Aeig[m, n]))
+            end
+        end
+    end
+    return 4*suma1 - 16*suma2
+end
+
+open("output/steadystateSPARSE-kappa=0.001-k=0.01.dat", "w") do io
+    println(io, "# ep   <H>  <N>  QFI_n  QFI_x   QFI_p")
+
+    vals = collect(0.1:0.1:14.0)
+    Ntot = length(vals)
+
+    for (k, i) in enumerate(vals)
+        print("\rIteración $k / $Ntot, parámetro = $i")
+        flush(stdout)
+        HH  = -Delta * n1s + K * n2s - i * n3s
+        HH2 = K * HH
+
+        # steady state
+        L     = opendynamics.Lindbladian_sparse(HH2, jumppar, jumpop)
+        rhoss = opendynamics.steadystate_linear(HH2, L)
+
+        # observable
+        expecH = tr(HH2 * rhoss)
+	expecN = tr(n1s * rhoss)
+	
+        # ==================================================
+        # Single diagonalization
+        # ==================================================
+        eig = eigen(Hermitian(Matrix(rhoss)))
+        eigval = eig.values
+        eigvec = eig.vectors
+
+        # limpiar residuos numéricos pequeños negativos
+        eigval = max.(real.(eigval), 0.0)
+
+        # renormalizar por seguridad
+        s = sum(eigval)
+        if s > 0
+            eigval ./= s
+        end
+
+        # ==================================================
+        # QFI with N, X, P generators
+        # ==================================================
+        QFI_n = QFI_from_eigendecomp(eigval, eigvec, A_n, A_n2)
+        QFI_x = QFI_from_eigendecomp(eigval, eigvec, A_x, A_x2)
+	QFI_p = QFI_from_eigendecomp(eigval, eigvec, A_p, A_p2)
+
+        println(io,
+            i, " ",
+            round(real(expecH), digits=8), " ",
+	    round(real(expecN), digits=8), " ",
+            round(real(QFI_n), digits=8), " ",
+	    round(real(QFI_x), digits=8), " ",
+            round(real(QFI_p), digits=8)
+        )
+    end
+end
+
+println()
+#******************************************************************************************************
+=#
+
+#=
+############################### DYNAMICS #############################
+direcc_base = "output/last/qpt/Dynamics/k=0.5/epsilon2=3.0"
+
+for eps in 3.0:0.5:3.0
+
+    # Crear nombre de carpeta para este epsilon
+    direcc = joinpath(direcc_base, "epsilon2=$(eps)")
+
+    # Crear la carpeta si no existe
+    mkpath(direcc)
+
+    #--------------- initial state ----------------
+    H1 = -Delta * n1s
+    rho0 = build.initialrhoGS(Matrix(H1))
+    #----------------------------------------------
+
+    #--------------- Hamiltonian ------------------
+    H2 = -Delta * n1s + K*n2s - eps * n3s
+    #----------------------------------------------
+
+    times, rhos = opendynamics.rho_trajectory(
+        H2, rho0, jumppar, jumpop, 50, 0.1; acc
+    )
+
+    wlist, wnlist = opendynamics.wigner_from_trajectory(
+        Nfock, rhos, times, L, N, K;
+        eps = 1e-2,
+        outdir = direcc,
+        tmin = 0.0,
+        tmax = 50.0
+    )
+
+end
+######################################################################################	
+=#
+
+
+
+#=
+############################### QUENCHING DYNAMICS #############################
+
+#---------------initial state----------------
+H1 = -Delta * n1s + K* n2s - epsilon0 * n3s
+rho0 = build.initialrhoGS(Matrix(H1))
+#--------------------------------------------
+
+#--------------- Hamiltonian -----------------
+H2 = -Delta * n1s + K*n2s - epsilonf * n3s
+#--------------------------------------------
+
+#times, rhos = opendynamics.rho_trajectory(H2, rho0, jumppar, jumpop, 2.41, 0.01; acc)
+#wlist, wnlist = opendynamics.wigner_from_trajectory(Nfock, rhos, times, L, N, K; eps=1e-6,outdir="outputDQPT/WF/openv2/a/0.01",tmin=2.0,tmax=2.4)
+
+times, rhos = opendynamics.rho_trajectory(H2, rho0, jumppar, jumpop, 1.5, 0.01; acc)
+wlist, wnlist = opendynamics.wigner_from_trajectory(Nfock, rhos, times, L, N, K; eps=1e-16,outdir="outputDQPT/WF/Reg3-to-Reg2/open/a/0.001/",tmin=0.0,tmax=1.5)
+
+#=
+#--------------- <n>(t) ------------------------
+nmean = Float64[]
+open("outputDQPT/pn/Quench-Initial-Squeezed/nmean-K=$K.dat", "w") do io
+
+    println(io, "# t    <n>")
+
+    for (t, rho) in zip(times, rhos)
+
+        nvalue = real(tr(rho * nop))
+
+        push!(nmean, nvalue)
+
+        println(io, t, " ", nvalue)
+    end
+end
+=#
+
+#=
+selected_times = [i for i in 2.10:0.01:2.30]   # <-- CHANGE THESE TIMES
+#selected_times = [2.23]   # <-- CHANGE THESE TIMES
+
+outdir = "outputDQPT/pn/Quench-Initial-Squeezed/"
+mkpath(outdir)
+
+for ttarget in selected_times
+
+    # Find the state corresponding to the closest available time
+    idx = argmin(abs.(times .- ttarget))
+
+    tactual = times[idx]
+    rho = rhos[idx]
+
+    # Photon-number distribution:
+    # P(N) = <N|rho|N>
+    P = real.(diag(Matrix(rho)))
+
+    # Photon numbers N = 0,1,2,...
+    Nvalues = 0:length(P)-1
+
+    # Useful checks / observables
+    normalization = sum(P)
+
+    nmean = sum(Nvalues .* P)
+
+    n2mean = sum((Nvalues.^2) .* P)
+
+    variance = n2mean - nmean^2
+
+    # Fano factor
+    fano = nmean > 0 ? variance / nmean : NaN
+
+    # Parity
+    parity = sum((-1.0).^Nvalues .* P)
+
+    # Output file
+    filename = joinpath(
+        outdir,
+        "PN-t=$ttarget-K=$K.dat"
+    )
+
+    open(filename, "w") do io
+
+        println(io, "# Requested time = ", ttarget)
+        println(io, "# Actual time     = ", tactual)
+        println(io, "# Normalization   = ", normalization)
+        println(io, "# <n>             = ", nmean)
+        println(io, "# <n^2>           = ", n2mean)
+        println(io, "# Variance(n)     = ", variance)
+        println(io, "# Fano factor     = ", fano)
+        println(io, "# Parity          = ", parity)
+        println(io, "#")
+        println(io, "# N    P(N)")
+
+        for (N, p) in zip(Nvalues, P)
+            println(io, N, " ", p)
+        end
+    end
+
+    println(
+        "Requested t = ", ttarget,
+        " | Actual t = ", tactual,
+        " | <n> = ", nmean,
+        " | Var(n) = ", variance,
+        " | Fano = ", fano,
+        " | Parity = ", parity,
+        " | Sum P(N) = ", normalization
+    )
+
+end
+=#
+######################################################################################	
+=#
+
+
+#=
+############################### DYNAMICS #############################
+
+#---------------initial state----------------
+H1 = -Delta * n1s
+rho0 = build.initialrhoGS(Matrix(H1))
+#--------------------------------------------
+
+for i in 5.5:0.5:9.0
+#--------------- Hamiltonian -----------------
+H2 = -Delta * n1s + K*n2s - i * n3s
+#--------------------------------------------
+
+times, rhos = opendynamics.rho_trajectory(H2, rho0, jumppar, jumpop, 50, 0.1; acc)
+#wlist, wnlist = opendynamics.wigner_from_trajectory(Nfock, rhos, times, L, N, K; eps=1e-2,outdir="output/last/qpt/Dynamics/k=0.1/epsilon2=3.0",tmin=0.0,tmax=50.0)
+
+
+#--------------- <n>(t) ------------------------
+
+nmean = Float64[]
+open("output/last/qpt/Dynamics/k=1.0/nmean-ep=$i.dat", "w") do io
+
+    println(io, "# t    <n>")
+
+    for (t, rho) in zip(times, rhos)
+
+        nvalue = real(tr(rho * nop))
+
+        push!(nmean, nvalue)
+
+        println(io, t, " ", nvalue)
+    end
+end
+
+
+end
+
+######################################################################################	
+=#
+
+
+#=
+################## EXTRACTING SUMMARY FROM P(N) FILES ####################
+dir = "outputDQPT/pn/Quench-Initial-Squeezed/"
+
+files = filter(
+    f -> endswith(f, ".dat") && startswith(basename(f), "PN-t="),
+    readdir(dir, join=true)
+)
+
+println("Number of files found: ", length(files))
+
+results = []
+
+for file in files
+
+    requested_time = NaN
+    actual_time = NaN
+    nmean = NaN
+    variance = NaN
+    fano = NaN
+
+    open(file, "r") do io
+        for line in eachline(io)
+
+            if startswith(line, "# Requested time")
+                requested_time = parse(
+                    Float64,
+                    strip(split(line, "=")[2])
+                )
+
+            elseif startswith(line, "# Actual time")
+                actual_time = parse(
+                    Float64,
+                    strip(split(line, "=")[2])
+                )
+
+            elseif startswith(line, "# <n>")
+                nmean = parse(
+                    Float64,
+                    strip(split(line, "=")[2])
+                )
+
+            elseif startswith(line, "# Variance(n)")
+                variance = parse(
+                    Float64,
+                    strip(split(line, "=")[2])
+                )
+
+            elseif startswith(line, "# Fano factor")
+                fano = parse(
+                    Float64,
+                    strip(split(line, "=")[2])
+                )
+            end
+        end
+    end
+
+    push!(
+        results,
+        (requested_time, actual_time, nmean, variance, fano)
+    )
+end
+
+# Sort by requested time
+sort!(results, by = x -> x[1])
+
+# Output file
+outfile = joinpath(dir, "PN_summary.dat")
+
+open(outfile, "w") do io
+
+    println(
+        io,
+        "# Requested_time   Actual_time   <n>   Variance(n)   Fano"
+    )
+
+    for row in results
+        println(
+            io,
+            row[1], " ",
+            row[2], " ",
+            row[3], " ",
+            row[4], " ",
+            row[5]
+        )
+    end
+end
+
+println("Summary saved in: ", outfile)
+
+#######################################################################################
+=#
+
+
+#=
+################################# MULTIPLE OPERATIONS: OPEN DYNAMICS ####################
+
+# --- Kerr interaction ---
+chi = 1.0
+
+# Initial state
+Hbase = n1s + chi * (n1s * n1s)
+rho0 = build.initialrhoGS(Matrix(Hbase))
+
+# ---------------- Lindblad operators ----------------
+# Ejemplo: single-photon loss
+kappa1 = 0.05
+
+# two-photon loss,:
+# kappa2 = 0.0
+
+jpar = [kappa1]
+jop  = [as]
+
+# Si quisieras ambos:
+# jpar = [kappa1, kappa2]
+# jop  = [as, a2s]
+
+
+# =====================================================
+# First Operation: displacement + small/finite Kerr
+# =====================================================
+
+x0 = 300.0
+p0 = 0.0
+z = (p0 + im * x0) / sqrt(2)
+
+gamma = 0.0
+
+H1 = build.HmultOperations(z, gamma, chi, a, ad, a2, ad2)
+
+T1 = 0.01
+
+# Si solo quieres el estado final de la primera etapa:
+times1 = [T1]
+
+times1, rhos1 = opendynamics.rho_trajectory_saveat(H1,rho0,jpar,jop,times1;acc=1e-8,method=Tsit5())
+
+rho1 = rhos1[end]
+
+
+# =====================================================
+# Second Operation: Kerr only
+# =====================================================
+
+z2 = 0.0
+gamma2 = 0.0
+
+H2 = build.HmultOperations(z2, gamma2, chi, a, ad, a2, ad2)
+
+den = 64
+kmax = 32
+
+times2 = [j * pi / (den * chi) for j in 0:kmax]
+
+times2, rhos2 = opendynamics.rho_trajectory_saveat(H2,rho1,jpar,jop,times2;acc=1e-8,method=Tsit5())
+
+
+# =====================================================
+# Save Wigner functions
+# =====================================================
+
+outdir = "outputMultipleOp/open/a/0.05/x_i=3.0/T1=0.01"
+mkpath(outdir)
+
+for j in 0:kmax
+    rhot2 = rhos2[j + 1]
+
+    label = T1 + 0.1 * j
+
+    outfile = joinpath(outdir,"wignerfunction$(round(label, digits=2))_out.dat")
+
+    wopen = opendynamics.wigner_from_rho0(Nfock,rhot2,L,N,K,outfile)
+end
+
+##########################################################################################
+=#
+
+
+
+
+
+# ------  Printing results ----------------
+ println("Size of the Fock space: ", Nfock)
+ #println("Expectation value <n> of the initial state: ",real(Nexp))
+ println("Number of subintervals for the finite difference: ",N)
+println("-------------   Go to file output/wignerresults.dat to see the following   ----------------")
+println("-------------        - 1st column: time                             ----------------")
+println("-------------        - 2nd column: Volume of the Wigner function    ----------------")
+println("-------------        - 3rd column: Wigner negativities              ----------------")
+println("-- Go to files output/_out.dat to see the shoots of the dynamics of the Wigner function --")
+# -----------------------------------------
+
+
+end
+
+
