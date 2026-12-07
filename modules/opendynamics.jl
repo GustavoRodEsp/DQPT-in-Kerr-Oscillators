@@ -14,111 +14,128 @@ using SparseArrays
 using ExponentialUtilities
 
 
-function survivalp(Nmax, Ham, rho0, jpar, jop, dop, dpar, dper,Aop, sigma, tmax, tint, acc, outfile_lecho)
+function survivalp(Nmax, Ham, rho0, jpar, jop, Aop, sigma, tmax, tint, acc;
+                   quantities = [:sp, :lecho],
+                   outfiles = Dict())
+
+    # ------------------ Selected quantities ------------------
+    valid_quantities = [:sp, :lecho, :expval, :hsdist, :qfi]
+
+    selected = Set(quantities)
+    for q in selected
+        q in valid_quantities || error("Unknown quantity: $q")
+    end
+
+    # Check that every selected quantity has an output filename
+    for q in selected
+        haskey(outfiles, q) || error("Missing output filename for $q")
+    end
+
+    # ------------------ Time evolution ------------------
     timespan = (0.0, tmax)
     function f(u, p, t)
-
-        # Hamiltoniano dependiente del tiempo
-        Ht = Ham + dpar * dop * cos(2*pi*t/dper)
-        # Parte disipativa
+        # Time-dependent Hamiltonian
+        Ht = Ham
+        # Dissipative contribution
         D = zero(u)
         for i in eachindex(jpar)
             Ji = jop[i]
             JdagJ = Ji' * Ji
+
             D += jpar[i] * (
                 Ji * u * Ji' - 0.5 * (JdagJ * u + u * JdagJ)
             )
         end
+
         return -1im * (Ht * u - u * Ht) + D
     end
 
     prob = ODEProblem(f, rho0, timespan)
+
     save_times = collect(0.0:tint:tmax)
+
     sol = solve(
         prob,
         Tsit5();
-        abstol=acc,
-        reltol=acc,
-        saveat=save_times,
-        alg_hints=[:stiff]
+        abstol = acc,
+        reltol = acc,
+        saveat = save_times,
+        alg_hints = [:stiff]
     )
 
     # ------------------ Output files ------------------
-    #outfile_sp     = "output/survivalprobability.dat"
-    #outfile_lecho  =  "outputDQPT/Lecho/loschmidt-Delta=1.0-ei=0.207-ef=0.97-open-a=0.001-a2=0.0.dat"
-    #outfile_qfi    = "output/fisheropen01.dat"
-    #outfile_nexp   = "output/nexp.dat"
-    #outfile_hsdist = "output/Hilbert-Schmidt-dist/HS_distance-amp0.dat"
 
-    #mkpath(dirname(outfile_sp))
-    mkpath(dirname(outfile_lecho))
-    #mkpath(dirname(outfile_qfi))
-    #mkpath(dirname(outfile_nexp))
-    #mkpath(dirname(outfile_hsdist))
+    # Open only the selected files
+    ios = Dict()
 
-    #open(outfile_sp, "w") do io_sp
-    open(outfile_lecho, "w") do io_lecho
-    #open(outfile_qfi, "w") do io_qfi
-    #open(outfile_nexp, "w") do io_nexp
-    #open(outfile_hsdist, "w") do io_hsdist
+    for q in selected
+        filename = outfiles[q]
+        mkpath(dirname(filename))
+        ios[q] = open(filename, "w")
+    end
+
+    try
+
+        # ------------------ Time loop ------------------
 
         for i in eachindex(sol.u)
-
             t = sol.t[i]
             rhot = sol.u[i]
-
-            # Limpieza numérica: hermiticidad y normalización
+            # Numerical cleanup: hermiticity and normalization
             rhot = 0.5 * (rhot + rhot')
             rhot = rhot / real(tr(rhot))
+            # ------------------ Survival probability ------------------
 
-            # ------------------ Survival probability / fidelity ------------------
-            sqrtfid = real(tr((rhot^(1/2) * rho0 * rhot^(1/2))^(1/2)))
-            sp = sqrtfid^2
+            if :sp in selected
+                sqrtfid = real(tr((rhot^(1/2) * rho0 * rhot^(1/2))^(1/2)))
+                sp = sqrtfid^2
+                println(ios[:sp], t, " ", round(sp, digits=8))
+            end
 
             # ------------------ Loschmidt echo ------------------
-            lecho = real(tr(rho0 * rhot))
 
-     #       # ------------------ Expectation value ------------------
+            if :lecho in selected
+                lecho = real(tr(rho0 * rhot))
+                println(ios[:lecho], t, " ", round(lecho, digits=8))
+            end
 
-     #       Aopmean = real(tr(rhot * Aop))
+            # ------------------ Expectation value ------------------
 
-     #      # ------------------ Hilbert-Schmidt distance ------------------
+            if :expval in selected
+                Aopmean = real(tr(rhot * Aop))
+                println(ios[:expval], t, " ", round(Aopmean, digits=8))
+            end
 
-     #      HSdist = sqrt(real(tr(sigma^2) + tr(rhot^2) - 2 * tr(sigma * rhot)))
+            # ------------------ Hilbert-Schmidt distance ------------------
 
-     #      # ------------------ Quantum Fisher information ------------------
+            if :hsdist in selected
+                HSdist = sqrt(max(0.0, real(tr(sigma^2) + tr(rhot^2) - 2*tr(sigma*rhot))))
+                println(ios[:hsdist], t, " ", round(HSdist, digits=8))
+            end
 
-     #      QFI = real(fisher.FisherInf(rhot, Aop))
+            # ------------------ Quantum Fisher information ------------------
 
-	  
-	    # ------------------ Write files ------------------
-
-     #     println(io_sp, t, " ", round(sp, digits=8))
-
-            println(io_lecho, t, " ",
-                round(lecho, digits=8), " ",
-                round(sp, digits=8)
-            )
-
-     #       println(io_qfi, t, " ", round(QFI, digits=8))
-
-     #      println(io_nexp, t, " ", round(Aopmean, digits=8))
-
-     #       println(io_hsdist, t, " ", round(HSdist, digits=8))
+            if :qfi in selected
+                QFI = real(fisher.FisherInf(rhot, Aop))
+                println(ios[:qfi], t, " ", round(QFI, digits=8))
+            end
         end
-   # end
+    finally
+        # Close all output files
+        for io in values(ios)
+            close(io)
+        end
     end
-   # end
-   # end
-   # end
 
-  #  println("-------------   Go to file ", outfile_sp, " to see the survival probability  ----------------")
-    println("-------------   Go to file ", outfile_lecho, " to see the Loschmidt echo and sqrt fidelity   ----------------")
-  #  println("-------------   Go to file ", outfile_qfi, " to see the Fisher Information   ----------------")
-  #  println("-------------   Go to file ", outfile_nexp, " to see the expectation value of Aop   ----------------")
-  #  println("-------------   Go to file ", outfile_hsdist, " to see the Hilbert-Schmidt distance  ----------------")
+    # ------------------ Information ------------------
 
+    println("------------- Calculations completed -------------")
+
+    for q in selected
+        println("Saved $q in: ", outfiles[q])
+    end
     return "done"
+
 end
 
 #=
@@ -791,7 +808,7 @@ function steadystate_linear(Ham, L)
 end
 
 
-function rho_trajectory(Ham, rho0, jpar, jop, tf, dt; acc=1e-8, method=Tsit5())
+function rho_trajectory(Ham, rho0, jpar, jop, tf, dt; acc=1e-16, method=Tsit5())
     timespan = (0.0, tf)
 
     function f(u, p, t)

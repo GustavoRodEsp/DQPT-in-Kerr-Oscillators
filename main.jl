@@ -16,95 +16,96 @@ using Arpack
 using SparseArrays
 using ExponentialUtilities
 
-#Nfock, N L, utilizados para el calculo de rate functions/QFI: 70, 600, 40
-#Nfock, N L, utilizados para el calculo de wigner functions, open modul: 60, 600, 40
-#Nfock, N L, utilizados para el calculo de wigner functions, 1st fig: 40, 500, 10
 
+Nfock=80            # Size of the Fock space
+N=800               # Finite differences
+L=40                # Size of the phase space
+#xav=-2.0           # Average position of the initial coherent state
+#pav=2.0            # Average momentum of the initial coherent state
 
-Nfock=80
-#Nfock=80         # Size of the Fock space
-N=800            # Finite differences
-L=40             # Size of the phase space
-#xav=-2.0         # Average position of the initial coherent state
-#pav=2.0          # Average momentum of the initial coherent state
-Delta=-1.0      # Parameter of the Kerr Hamiltonian
-epsilon0=0.4     # Quench parameter of the Kerr Hamiltonian  (initial)
-epsilonf=0.835    # Quench parameter of the Kerr Hamiltonian (final)
-K=0.1           # Parameter of the Kerr Hamiltonian
-nis = 1          # initial state (NFock-1)
-tm = 4.0        # Maximum time for survival probability
-tint = 0.01      # Time interval for the SP and LE
-nshots = 410       # Number of shoots for the Wigner function
-tint2 = 0.1      # Time interval for the Wigner function shoots
-#tint2 = 0.98    # Time interval for the Wigner function shoots
-dper = 2.57/5    # period of the drive
-dpar = 0*1.0     # amplitude of the drive
-acc = 1e-17      # Accuraccy goal for the differential equations
+#KERR PARAMETERS
+Delta=-1.0          # Parameter of the Kerr Hamiltonian
+epsilon0=0.4        # Quench parameter of the Kerr Hamiltonian  (initial)
+epsilonf=0.835      # Quench parameter of the Kerr Hamiltonian (final)
+K=0.1               # Parameter of the Kerr Hamiltonian
 
-#optimo hasta el momento: dper=4.1/8, dpar=0.6
-# optimo siguiendo logica: (2.57/5)
+#
+tm = 4.0            # Maximum time for survivalp function
+tint = 0.01         # Time interval for the survivalp function
+acc = 1e-17         # Accuraccy goal for the differential equations
 
-
-#  ------ Caulculating Open dynamics----------------
-timep=[(i-1)*tint2 for i in 1:nshots]
-#outputlist=["output5/wignerfunction"*string(i-1)*"_out.dat" for i in 1:nshots] activar esta
-HH = build.HamiltonianKerr(Nfock,Delta,epsilonf,K)
-rho0 = build.initialrhoquench(Nfock,epsilon0,Delta,K)
-
-
-#**********************************DEFINING OPERATORS ************************************
-Iop = Matrix{ComplexF64}(I, Nfock+1, Nfock+1)
-a    = build.anhilation(Nfock)
-ad   = transpose(a)
-a2   = a*a
-ad2  = ad*ad
-pop  = -im/sqrt(2)*(a-ad)
-xop  = (1/sqrt(2))*(a+ad)
-nop   = ad*a
-dop   = ad*a
-Aop  = nop
-sigma = nop
-
-#jumpop = [a2,a]		     # Jump operators
-#jumppar = [0.0 , 0.0]      # Jump parameters
-#jumppar = [0.0 , 0.0]      # Jump parameters
-
-#******************************************************************************************
-
-
-
-
+#Iop = Matrix{ComplexF64}(I, Nfock+1, Nfock+1)
 #*********************************SPARSE OPERATORS ****************************************
+#Annihilation and creation operators
 as = build.destroy_sparse(Nfock)
 ads = adjoint(as)
 
+# Other operators usefuel for the Kerr Hamiltonian and the open dynamics
 as2=as*as
 ads2=ads*ads
 n1s= ads*as
 n2s=ads2*as2
 n3s=as2+ads2
+
+# X and P operators
 pops = -1*im/sqrt(2.0)*(as-ads)
 xops = 1/sqrt(2.0)*(as+ads)
+
+#Operators for expectation values and Hilbert-Schmidt distance
+Aop  = n1s
+sigma = n1s
+
+#Jump operators and jump parameters for the open dynamics.
+#BE CAREFUL: the order of the jump operators and jump parameters must be the same.
 jumpop = [as2,as]
-jumppar = [0.0,0.0]
+jumppar = [0.0,0.005]
 #*******************************************************************************************
 
 
 
 #=
-#**************************************** QUANTUM (NON-DISSIPATIVE) QUANTITIES ************************************
-Nexp = tr(rho0*nop)
-outfile_lecho = "output/loschmidt-Delta=$(Delta)-K=$(K)-ei=$(epsilon0)-ef=$(epsilonf)-open-a=$(jumppar[2])-a2=$(jumppar[1]).dat"
-sp = opendynamics.survivalp(Nfock,HH,rho0,jumppar,jumpop,dop,dpar,dper,Aop,sigma,tm,tint,acc,outfile_lecho)
-#******************************************************************************************************************
+############# SURVIVAL PROBABILITY, LOSCHMIDT ECHO, EXPECTATION VALUE, HILBERT-SCHMIDT DISTANCE AND QFI ############
+#HOW TO USE IT:
+#1st argument in survivalp is the size of the Fock space, Nfock.
+#2nd argument is the Hamiltonian, H2, which is used to calculate the time evolution of the density matrix.
+#3rd argument is the initial density matrix, rho0.
+#4th argument is the jump parameters, jumppar, which are used to calculate the dissipative contribution to the time evolution of the density matrix.
+#5th argument is the jump operators, jumpop, which are used to calculate the dissipative contribution to the time evolution of the density matrix.
+#6th argument in survivalp is the operator Aop, which is used to calculate the expectation value of the operator Aop at each time step.  <A> = Tr(A rho(t))
+#The 7th argument is the operator sigma, which is used to calculate the Hilbert-Schmidt distance between the density matrix at each time step and the operator sigma. 
+#The 8th argument is the maximum time for the simulation
+#The 9th argument is the time interval for calculating quantities. 
+#The 10th argument is the accuracy goal for the differential equations.
+
+#**************************************** QUANTUM QUANTITIES ****************************************
+
+#--------------- Initial state ----------------
+H1 = -Delta * n1s + K * n2s - epsilon0 * n3s
+rho0 = build.initialrhoGS(Matrix(H1))
+
+#---------------FINAL  Hamiltonian ------------------
+H2 = -Delta * n1s + K * n2s - epsilonf * n3s
+
+quantities = [:sp, :lecho, :expval, :hsdist, :qfi]
+
+outfiles = Dict(
+    :sp     => "output/Survival/sp.dat",
+    :lecho  => "output/Loschmidt/lecho.dat",
+    :expval => "output/Expectation/expval.dat",
+    :hsdist => "output/HS-distance/hsdist.dat",
+    :qfi    => "output/QFI/qfi.dat"
+)
+opendynamics.survivalp(Nfock, H2, rho0, jumppar, jumpop, Aop, sigma, tm, tint, acc;
+    quantities = quantities,
+    outfiles = outfiles
+)
+
+#****************************************************************************************************
 =#
 
 
 
-############################################################################
-#                         QUENCHING DYNAMICS
-############################################################################
-
+#####################  QUENCHING DYNAMICS
 #--------------- Initial state ----------------
 H1 = -Delta * n1s + K * n2s - epsilon0 * n3s
 rho0 = build.initialrhoGS(Matrix(H1))
@@ -121,19 +122,17 @@ times, rhos = opendynamics.rho_trajectory(H2,rho0,jumppar,jumpop,tf,dt;acc=acc)
 
 
 #--------------- Output filename --------------
-
-filename = "RWN-De=$(Delta)-K=$(K)-ei=$(epsilon0)-ef=$(epsilonf)-open-a=$(jumppar[1])-a2=$(jumppar[2]).dat"
+filename = "RWN-De=$(Delta)-K=$(K)-ei=$(epsilon0)-ef=$(epsilonf)-open-a=$(jumppar[2])-a2=$(jumppar[1]).dat"
 
 #--------------- Relative Wigner negativity ---
-
 results_file = opendynamics.relative_wigner_negativity_from_trajectory(
     Nfock, rhos, times, L, N, K;
-    eps=1e-16,
-    outdir="/home/gustavo/Desktop/OPEN/output/",
+    eps=1e-6,
+    outdir="/home/gustavo/Desktop/DQPT/output/",
     filename=filename,
     tmin=0.0,
     tmax=tf,
-    prefactor=2*pi
+    prefactor = 2*pi
 )
 
 ############################################################################
@@ -141,14 +140,8 @@ results_file = opendynamics.relative_wigner_negativity_from_trajectory(
 
 
 # ------  Printing results ----------------
- println("Size of the Fock space: ", Nfock)
- #println("Expectation value <n> of the initial state: ",real(Nexp))
- println("Number of subintervals for the finite difference: ",N)
-println("-------------   Go to file output/wignerresults.dat to see the following   ----------------")
-println("-------------        - 1st column: time                             ----------------")
-println("-------------        - 2nd column: Volume of the Wigner function    ----------------")
-println("-------------        - 3rd column: Wigner negativities              ----------------")
-println("-- Go to files output/_out.dat to see the shoots of the dynamics of the Wigner function --")
+println("Size of the Fock space: ", Nfock)
+println("Number of subintervals for the finite difference: ",N)
 # -----------------------------------------
 
 
