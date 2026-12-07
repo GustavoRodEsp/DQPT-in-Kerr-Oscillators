@@ -1,0 +1,5 @@
+# Ignore generated numerical results
+/output/*
+
+# Keep the output directory
+!/output/.gitkeep
