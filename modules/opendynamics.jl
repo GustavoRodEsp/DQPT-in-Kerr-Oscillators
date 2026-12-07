@@ -138,198 +138,6 @@ function survivalp(Nmax, Ham, rho0, jpar, jop, Aop, sigma, tmax, tint, acc;
 
 end
 
-#=
-function fishers(Nmax,Ham,rho0,jpar,jop,dop,dpar,dper,Aop,sigma,tmax,tint,acc,tag::AbstractString)
-  times=(0.0,tmax)
-  f(u,p,t) = -im*((Ham+dpar*dop*cos(2*pi*t/dper))*u-u*(Ham+dpar*dop*cos(2*pi*t/dper))) + jpar[1]*(jop[1]*u*transpose(conj(jop[1])) - (1/2)*(transpose(conj(jop[1]))*jop[1]*u + u*transpose(conj(jop[1]))*jop[1]) ) +  jpar[2]*(jop[2]*u*transpose(conj(jop[2])) - (1/2)*(transpose(conj(jop[2]))*jop[2]*u + u*transpose(conj(jop[2]))*jop[2]) )
- prob = ODEProblem(f,rho0,times)
- sol = solve(prob,abstol = acc,Tsit5(),alg_hints = [:stiff],dt=tint)
-    #println("--here --")
- 
- nt = floor(Int, tmax/tint)
- surprob = []
- outname = joinpath("output/qfi-thetas", "fisher-$(tag).dat")
- open(outname, "w") do io
- for i in 1:(nt+1)
-   rhot = sol(tint*(i-1))
-   QFI = fisher.FisherInf(rhot, Aop)
-   println(io,tint*(i-1)," ", round(real(QFI),digits=8))
- end
- end
- println("-------------   Go to file $(outname) to see the Fisher Information   ----------------")
-  return "done"
-end
-=#
-
-#=
-function sens(Nmax,Ham,rho0,jpar,jop,dop,dpar,dper,a,ad,tmax,tint,acc)
-
-  times=(0.0,tmax)
-
-  f(u,p,t) = -im*((Ham+dpar*dop*cos(2*pi*t/dper))*u-u*(Ham+dpar*dop*cos(2*pi*t/dper))) +
-    jpar[1]*(jop[1]*u*transpose(conj(jop[1])) - (1/2)*(transpose(conj(jop[1]))*jop[1]*u + u*transpose(conj(jop[1]))*jop[1]) ) +
-    jpar[2]*(jop[2]*u*transpose(conj(jop[2])) - (1/2)*(transpose(conj(jop[2]))*jop[2]*u + u*transpose(conj(jop[2]))*jop[2]) )
-
-  prob = ODEProblem(f,rho0,times)
-  sol  = solve(prob,abstol = acc,Tsit5(),alg_hints = [:stiff],dt=tint)
-
-  nt = floor(Int, tmax/tint)
-  outname = joinpath("output/sens", "sens-OPEN01.dat")
-
-  # --------- agregado: X, P y lectura de theta_opt(t) ----------
-  Xop = (a + ad)/sqrt(2)
-  Pop = -im*(a - ad)/sqrt(2)
-
-  # Archivo con columnas: t   QFI   theta_opt(deg)
-  thetafile = joinpath("output/qfi-thetas/open01", "qfiOPT-open01.dat")  # <-- cambia al nombre real
-  data = readdlm(thetafile)
-  tcol = data[:, 1]
-  theta_deg_col = data[:, 3]
-
-  # interpolación lineal de theta_opt(deg) como función de t
-  function theta_deg_of_t(t::Float64)
-      if t <= tcol[1]
-          return theta_deg_col[1]
-      elseif t >= tcol[end]
-          return theta_deg_col[end]
-      else
-          k = searchsortedlast(tcol, t)
-          t1 = tcol[k];     t2 = tcol[k+1]
-          y1 = theta_deg_col[k]; y2 = theta_deg_col[k+1]
-          return y1 + (y2-y1)*(t - t1)/(t2 - t1)
-      end
-  end
-  # ------------------------------------------------------------
-
-  open(outname, "w") do io
-    for i in 1:(nt+1)
-      t = tint*(i-1)
-      rhot = sol(t)
-
-      # buena práctica numérica
-      rhot = (rhot + rhot')/2
-      trρ = real(tr(rhot))
-      rhot ./= trρ
-
-      # --- leer theta_opt(t) y construir G(t) y A(t) ---
-      theta_deg = theta_deg_of_t(t)
-      theta = theta_deg * (pi/180)                 # rad
-      phi   = (theta_deg + 90.0) * (pi/180)        # rad
-
-      Gen_t = Xop*cos(theta) + Pop*sin(theta)      # G(t)
-      Aop_t = Xop*cos(phi)   + Pop*sin(phi)        # A(t)= cuadratura ortogonal
-
-      # --- sensibilidad chi^{-2} ---
-      expA  = tr(rhot*Aop_t)
-      expA2 = tr(rhot*Aop_t*Aop_t)
-      var   = real(expA2 - expA^2)
-
-      comm  = tr(rhot*(Gen_t*Aop_t - Aop_t*Gen_t))
-      num   = abs(comm)^2
-
-      sensitivity = num/var
-
-      # salida: t, chi^{-2}, theta_opt(deg)
-      println(io, t, " ", round(real(sensitivity),digits=8), " ", round(theta_deg,digits=6))
-    end
-  end
-
-  println("-------------   Go to file $(outname) to see: t  chi^-2  theta_opt(deg)   ----------------")
-  return "done"
-end
-=#
-
-
-#=
-function optFisher(Nmax,Ham,rho0,jpar,jop,dop,dpar,dper,xop,pop,tmax,tint,acc)
-
-  times = (0.0, tmax)
-
- f(u,p,t) = -im*((Ham+dpar*dop*cos(2*pi*t/dper))*u-u*(Ham+dpar*dop*cos(2*pi*t/dper))) + jpar[1]*(jop[1]*u*transpose(conj(jop[1])) - (1/2)*(transpose(conj(jop[1]))*jop[1]*u + u*transpose(conj(jop[1]))*jop[1]) ) +  jpar[2]*(jop[2]*u*transpose(conj(jop[2])) - (1/2)*(transpose(conj(jop[2]))*jop[2]*u + u*transpose(conj(jop[2]))*jop[2]) )
-
-  prob = ODEProblem(f, rho0, times)
-  sol  = solve(prob, abstol=acc, Tsit5(), alg_hints=[:stiff], dt=tint)
-
-  nt = floor(Int, tmax/tint)
-
-  # Barrido de θ: 0 a 90 grados (incluye ambos)
-  thetas_deg = 0:1:90
-  thetas_rad = (pi/180) .* collect(thetas_deg)
-
-  epsilon = 1e-12
-
-  outname = joinpath("output/qfi-thetas/open01", "qfiOPT-open01.dat")
-  open(outname, "w") do io
-
-    for it in 1:(nt+1)
-      t = tint*(it-1)
-      rhot = sol(t)
-
-      eigval, eigvec = eigen(Hermitian(rhot))
-      N = length(eigval)
-
-      # Aquí guardamos el máximo en θ para este tiempo
-      QFI_best = -Inf
-      theta_best_deg = 0.0
-
-      for (k, theta) in enumerate(thetas_rad)
-
-        A = xop*cos(theta) + pop*sin(theta)
-        A2 = A*A
-
-        suma1 = 0.0
-        suma2 = 0.0
-
-        # Terminos diagonales
-        for i in 1:N
-          psii = eigvec[:, i]
-          pis  = eigval[i]
-
-          expA  = psii' * A  * psii
-          expA2 = psii' * A2 * psii
-          varA  = real(expA2 - expA^2)
-
-          suma1 += pis * varA
-        end
-
-        # Terminos no diagonales
-        for m in 1:N
-          for n in 1:N
-            if m != n
-              pm = eigval[m]
-              pn = eigval[n]
-              denom = pm + pn
-
-              if abs(denom) > epsilon
-                psim = eigvec[:, m]
-                psin = eigvec[:, n]
-                Mmn  = psim' * A * psin
-                term = (pm * pn / abs(denom)) * abs2(Mmn)
-                suma2 += real(term)
-              end
-            end
-          end
-        end
-
-        QFI = 4*suma1 - 8*suma2
-
-        if real(QFI) > QFI_best
-          QFI_best = real(QFI)
-          theta_best_deg = thetas_deg[k]
-        end
-      end
-
-      # Guardar: t, QFImax, theta_opt (en grados)
-      println(io, t, " ", round(QFI_best, digits=8), " ", round(theta_best_deg, digits=4))
-    end
-  end
-
-  println("-------------   Go to file $(outname) to see: t  QFI_max  theta_opt(deg)   ----------------")
-  return "done"
-end
-=#
-
-
 
 function wigner_from_rho0(Nmax, rho0, L, N, K, outfile::String=""; eps=1e-2,
     savefile=true,
@@ -390,53 +198,6 @@ function wigner_from_rho0(Nmax, rho0, L, N, K, outfile::String=""; eps=1e-2,
     return wlist, wnlist
 end
 
-
-#=
-function dinamicaRK_multiFid(Ham, rho0, rho2_1, rho2_2, jpar, jop, tmax, acc, filename)
-
-    times = (0.0, tmax)
-
-    function f(u, p, t)
-        D = zero(u)
-        for i in eachindex(jpar)
-            Ji = jop[i]
-            JdagJ = Ji' * Ji
-            D += jpar[i] * (Ji*u*Ji' - 0.5*(JdagJ*u + u*JdagJ))
-        end
-        return -1im * (Ham*u - u*Ham) + D
-    end
-
-    ts = vcat(0.0, 10.0 .^ range(-4, log10(tmax), length=150))
-
-    prob = ODEProblem(f, rho0, times)
-    sol = solve(prob, Tsit5(); abstol = acc, reltol = acc, saveat = ts) #, maxiters = 10^8)
-
-    rhob1 = sqrt(rho2_1)
-    rhob2 = sqrt(rho2_2)
-
-    open(filename, "w") do io
-        println(io, "t Fss FGS")
-
-        for i in eachindex(sol.u)
-            t = sol.t[i]
-            rhot = sol.u[i]
-
-            rhot = 0.5 * (rhot + rhot')
-            rhot = rhot / real(tr(rhot))
-
-            fid1 = real(tr(sqrt(Hermitian(rhob1 * rhot * rhob1))))
-            fid2 = real(tr(sqrt(Hermitian(rhob2 * rhot * rhob2))))
-
-            println(io,
-                round(t, digits=8), " ",
-                round(fid1, digits=8), " ",
-                round(fid2, digits=8))
-        end
-    end
-
-    return nothing
-end
-=#
 
 function dinamicaRK_multiFid(Ham, rho0, rho2_1, rho2_2, jpar, jop, tmax, acc, filename)
 
@@ -513,37 +274,6 @@ function dinamicaRK_multiFid(Ham, rho0, rho2_1, rho2_2, jpar, jop, tmax, acc, fi
 
     return nothing
 end
-
-
-#=
-function rho_at_time(Ham, rho0, jpar, jop, tt; acc=1e-8, method=Tsit5())
-    times = (0.0, tt)
-
-    function f(u, p, t)
-        D = zero(u)
-        for i in eachindex(jpar)
-            Ji = jop[i]
-            JdagJ = Ji' * Ji
-            D += jpar[i] * (Ji*u*Ji' - 0.5*(JdagJ*u + u*JdagJ))
-        end
-        return -1im * (Ham*u - u*Ham) + D
-    end
-
-    prob = ODEProblem(f, rho0, times)
-
-    # opción 1: guardar solo el tiempo final
-    sol = solve(prob, method; abstol=acc, reltol=acc, saveat=[tt])
-
-    rhot = sol.u[end]
-
-    # limpieza numérica
-    rhot = 0.5 * (rhot + rhot')
-    rhot = rhot / real(tr(rhot))
-
-    return rhot
-end
-=#
-
 
 
 function rho_at_time(Ham, rho0, jpar, jop, tt; acc=1e-8, method=Tsit5())
@@ -836,34 +566,6 @@ function rho_trajectory(Ham, rho0, jpar, jop, tf, dt; acc=1e-16, method=Tsit5())
     return save_times, rhos
 end
 
-#=
-function wigner_from_trajectory(Nmax, rhos, times, L, N, K;
-    eps=1e-2, outdir="output6/WF")
-
-    mkpath(outdir)
-
-    wlist  = Float64[]
-    wnlist = Float64[]
-
-    results_file = joinpath(outdir, "wignerresults.dat")
-
-    open(results_file, "w") do io
-        println(io, "# t   w1   w2")
-
-        for (k, rhot) in enumerate(rhos)
-            outfile = joinpath(outdir, "wignerfunction$(k-1)_out.dat")
-            w, wn = wigner_from_rho0(Nmax, rhot, L, N, K, outfile; eps=eps)
-
-            push!(wlist, w[1])
-            push!(wnlist, wn[1])
-
-            println(io, times[k], " ", trunc(w[1], digits=6), " ", trunc(wn[1], digits=6))
-        end
-    end
-
-    return wlist, wnlist
-end
-=#
 
 function wigner_from_trajectory(Nmax, rhos, times, L, N, K;
     eps=1e-2, outdir="output6/WF",
@@ -1110,6 +812,181 @@ function relative_wigner_negativity_from_trajectory(Nmax, rhos, times, L, N, K;
     println("Results saved in: ", results_file)
     println("==============================================")
     return results_file
+end
+
+
+function FisherCoefficients(rho0, Ham)
+    # Diagonalization of the final Hamiltonian
+    F = eigen(Hermitian(Matrix(Ham)))
+    evf = F.vectors
+    evals = F.values
+
+    # Overlap coefficients
+    coef2 = Float64[]
+    for k in 1:length(evals)
+        listevf = evf[:, k]
+        ck = listevf' * rho0 * listevf
+        push!(coef2, real(ck))
+    end
+
+    # Normalize coefficients
+    coef2 = coef2 / sum(coef2)
+    return evals, coef2
+end
+
+function MakeLoschmidtFunctions(evals, coeffs, hbar=1.0)
+    # Common exponential scaling
+    function scaling(z)
+        beta = real(z)
+        s = maximum(-beta .* evals ./ hbar)
+        return s
+    end
+
+    # Scaled Loschmidt amplitude
+    function Z(z)
+        s = scaling(z)
+        total = 0.0 + 0.0im
+        for k in 1:length(evals)
+            exponential = exp(-evals[k]*z/hbar - s)
+            total = total + coeffs[k]*exponential
+        end
+        return total
+    end
+
+    # Scaled derivative of the original amplitude
+    function Zp(z)
+        s = scaling(z)
+        total = 0.0 + 0.0im
+        for k in 1:length(evals)
+            exponential = exp(-evals[k]*z/hbar - s)
+            total = total -
+                coeffs[k]*(evals[k]/hbar)*exponential
+        end
+        return total
+    end
+
+    # Logarithm of the original Loschmidt amplitude modulus
+    function LogAbsZ(z)
+        s = scaling(z)
+        return log(abs(Z(z))) + s
+    end
+    return Z, Zp, LogAbsZ
+end
+
+function RateFunctionData(LogAbsG, times, betas, K)
+    densityData = []
+    for beta in betas
+        for t in times
+            z = beta + im*t
+            rate = -2*K*LogAbsG(z)
+            push!(densityData, [beta, t, rate])
+        end
+    end
+    return densityData
+end
+
+function NzerosCell(G, Gp, tinterval, binterval, nContour=80)
+    # Extract the intervals
+    t0 = tinterval[1]
+    t1 = tinterval[2]
+    b0 = binterval[1]
+    b1 = binterval[2]
+
+    # Corners of the rectangle
+    zBL = b0 + im*t0
+    zBR = b1 + im*t0
+    zTR = b1 + im*t1
+    zTL = b0 + im*t1
+
+    # Integration along one segment
+    function segmentIntegral(za, zb)
+        dz = (zb - za)/nContour
+        total = 0.0 + 0.0im
+        for m in 1:nContour
+            z = za + (m - 0.5)*dz
+            fz = Gp(z)/G(z)
+            total = total + fz*dz
+        end
+        return total
+    end
+
+    # Integration along the four segments
+    sum1 = segmentIntegral(zBL, zBR)
+    sum2 = segmentIntegral(zBR, zTR)
+    sum3 = segmentIntegral(zTR, zTL)
+    sum4 = segmentIntegral(zTL, zBL)
+    total = sum1 + sum2 + sum3 + sum4
+
+    # Number of Fisher zeros
+    nz = round(Int, real(total/(2*pi*im)))
+    if nz < 0
+        nz = 0
+    end
+    return nz
+end
+
+function LocateFisherZeros(G, Gp, tinterval, binterval,
+    ntcells=100, nbcells=100, nContour=80
+)
+
+    # Extract intervals
+    tmin = tinterval[1]
+    tmax = tinterval[2]
+    bmin = binterval[1]
+    bmax = binterval[2]
+
+    # Subdivide the complex plane
+    tgrid = range(tmin, tmax, length=ntcells+1)
+    bgrid = range(bmin, bmax, length=nbcells+1)
+
+    # Initialize results
+    zerosData = []
+    counter = 0
+    totalzeros = 0
+
+    # Search for Fisher zeros
+
+    for i in 1:ntcells
+        for j in 1:nbcells
+
+            # Limits of the small rectangle
+            t0 = tgrid[i]
+            t1 = tgrid[i+1]
+            b0 = bgrid[j]
+            b1 = bgrid[j+1]
+
+            # Number of zeros inside the rectangle
+
+            nz = NzerosCell(
+                G, Gp,
+                [t0, t1],
+                [b0, b1],
+                nContour
+            )
+
+            # Store the center if zeros are found
+
+            if nz > 0
+                beta = (b0 + b1)/2.0
+                t = (t0 + t1)/2.0
+                push!(zerosData, [beta, t, nz])
+                counter = counter + 1
+                totalzeros = totalzeros + nz
+                println(counter, " ", beta, " ", t, " ", nz)
+            end
+        end
+
+        progress = round(100*i/ntcells; digits=2)
+        println("Progress: ", progress, "%")
+
+    end
+
+    println("======================================")
+    println("Occupied rectangles: ", counter)
+    println("Total Fisher zeros: ", totalzeros)
+    println("======================================")
+
+    return zerosData
 end
 
 end

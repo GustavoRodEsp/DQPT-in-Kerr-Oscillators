@@ -17,16 +17,16 @@ using SparseArrays
 using ExponentialUtilities
 
 
-Nfock=80            # Size of the Fock space
+Nfock=120            # Size of the Fock space
 N=800               # Finite differences
 L=40                # Size of the phase space
 #xav=-2.0           # Average position of the initial coherent state
 #pav=2.0            # Average momentum of the initial coherent state
 
 #KERR PARAMETERS
-Delta=-1.0          # Parameter of the Kerr Hamiltonian
-epsilon0=0.4        # Quench parameter of the Kerr Hamiltonian  (initial)
-epsilonf=0.835      # Quench parameter of the Kerr Hamiltonian (final)
+Delta=1.0          # Parameter of the Kerr Hamiltonian
+epsilon0=0.207        # Quench parameter of the Kerr Hamiltonian  (initial)
+epsilonf=0.97      # Quench parameter of the Kerr Hamiltonian (final)
 K=0.1               # Parameter of the Kerr Hamiltonian
 
 #
@@ -58,7 +58,7 @@ sigma = n1s
 #Jump operators and jump parameters for the open dynamics.
 #BE CAREFUL: the order of the jump operators and jump parameters must be the same.
 jumpop = [as2,as]
-jumppar = [0.0,0.005]
+jumppar = [0.0,0.0]
 #*******************************************************************************************
 
 
@@ -103,9 +103,8 @@ opendynamics.survivalp(Nfock, H2, rho0, jumppar, jumpop, Aop, sigma, tm, tint, a
 #****************************************************************************************************
 =#
 
-
-
-#####################  QUENCHING DYNAMICS
+#=
+#************************ QUENCHING DYNAMICS ********************************
 #--------------- Initial state ----------------
 H1 = -Delta * n1s + K * n2s - epsilon0 * n3s
 rho0 = build.initialrhoGS(Matrix(H1))
@@ -135,7 +134,85 @@ results_file = opendynamics.relative_wigner_negativity_from_trajectory(
     prefactor = 2*pi
 )
 
-############################################################################
+#*************************************************************************
+=#
+
+
+#************************* Fisher Zeros ***********************************
+#--------------- Initial state ----------------
+H1 = -Delta*n1s + K*n2s - epsilon0*n3s
+rho0 = build.initialrhoGS(Matrix(H1))
+
+#--------------- Final Hamiltonian ------------
+H2 = -Delta*n1s + K*n2s - epsilonf*n3s
+
+#--------------- Spectral coefficients ---------
+#Fisher coefficients are calculated from the initial density matrix and the final Hamiltonian. The eigenvalues and coefficients are used to construct the Loschmidt functions.
+evals, coef2 = opendynamics.FisherCoefficients(rho0, H2)
+println("Normalization: ", sum(coef2))
+
+#--------------- Loschmidt functions ----------
+hbar = 1.0
+G, Gp, LogAbsG = opendynamics.MakeLoschmidtFunctions(evals, coef2, hbar)
+
+#--------------- Complex plane ----------------
+times = range(0.0, 10.0, step=0.01)
+betas = range(-0.1, 0.6, step=0.01)
+
+#--------------- Numerical parameters ---------
+ntcells = 200
+nbcells = 100
+nContour = 100
+#600,400,400
+#--------------- Rate function ----------------
+
+
+densityData = opendynamics.RateFunctionData(LogAbsG, times, betas, K)
+
+
+#--------------- Fisher zeros -----------------
+
+zerosData = opendynamics.LocateFisherZeros(G, Gp,
+    [minimum(times), maximum(times)],
+    [minimum(betas), maximum(betas)],
+    ntcells,
+    nbcells,
+    nContour
+)
+
+#--------------- Output directory -------------
+outdir = "output/FisherZeros"
+mkpath(outdir)
+#--------------- Export data ------------------
+
+filename1 = joinpath(outdir,
+    "RateFunction_Delta_$(Delta)_K=$(K)_e2i=$(epsilon0)_e2f=$(epsilonf).dat"
+)
+
+filename2 = joinpath(outdir,
+    "FisherZeros_Delta_$(Delta)_K=$(K)_e2i=$(epsilon0)_e2f=$(epsilonf).dat"
+)
+
+open(filename1, "w") do io
+    for row in densityData
+        println(io, row[1], " ", row[2], " ", row[3])
+    end
+end
+
+open(filename2, "w") do io
+    for row in zerosData
+        println(io, row[1], " ", row[2], " ", Int(row[3]))
+    end
+end
+
+nz = opendynamics.NzerosCell(G, Gp,
+    [0.0, 10.0],
+    [-1.0, 1.0],
+    3000
+)
+
+println("Total number of Fisher zeros: ", nz)
+#************************************************************************
 
 
 
