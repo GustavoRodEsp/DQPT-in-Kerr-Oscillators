@@ -17,7 +17,7 @@ using SparseArrays
 using ExponentialUtilities
 
 
-Nfock=120            # Size of the Fock space
+Nfock=100            # Size of the Fock space
 N=800               # Finite differences
 L=40                # Size of the phase space
 #xav=-2.0           # Average position of the initial coherent state
@@ -25,8 +25,8 @@ L=40                # Size of the phase space
 
 #KERR PARAMETERS
 Delta=1.0          # Parameter of the Kerr Hamiltonian
-epsilon0=0.207        # Quench parameter of the Kerr Hamiltonian  (initial)
-epsilonf=0.97      # Quench parameter of the Kerr Hamiltonian (final)
+epsilon0=0.835        # Quench parameter of the Kerr Hamiltonian  (initial)
+epsilonf=0.207      # Quench parameter of the Kerr Hamiltonian (final)
 K=0.1               # Parameter of the Kerr Hamiltonian
 
 #
@@ -58,9 +58,8 @@ sigma = n1s
 #Jump operators and jump parameters for the open dynamics.
 #BE CAREFUL: the order of the jump operators and jump parameters must be the same.
 jumpop = [as2,as]
-jumppar = [0.0,0.0]
+jumppar = [0.0,0.005]
 #*******************************************************************************************
-
 
 
 #=
@@ -103,7 +102,14 @@ opendynamics.survivalp(Nfock, H2, rho0, jumppar, jumpop, Aop, sigma, tm, tint, a
 #****************************************************************************************************
 =#
 
-#=
+for K in [0.1]
+#for K in [0.01,0.0125,0.015,0.0175,0.02,0.0225,0.025,0.0275,0.03,0.0325,0.035,0.0375]
+#for K in [0.0425,0.045,0.0475,0.05,0.0525,0.055,0.0575,0.06,0.0625,0.065,0.0675]
+#for K in [0.075,0.0775,0.08,0.0825,0.085,0.0875,0.09,0.0925,0.095,0.0975,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.2]
+    println("========================================")
+    println("Running simulation for K = $K")
+    println("========================================")
+
 #************************ QUENCHING DYNAMICS ********************************
 #--------------- Initial state ----------------
 H1 = -Delta * n1s + K * n2s - epsilon0 * n3s
@@ -113,7 +119,7 @@ rho0 = build.initialrhoGS(Matrix(H1))
 H2 = -Delta * n1s + K * n2s - epsilonf * n3s
 
 #--------------- Time parameters --------------
-tf = 4.0
+tf = 5.0
 dt = 0.01
 
 #--------------- Time evolution ---------------
@@ -126,8 +132,8 @@ filename = "RWN-De=$(Delta)-K=$(K)-ei=$(epsilon0)-ef=$(epsilonf)-open-a=$(jumppa
 #--------------- Relative Wigner negativity ---
 results_file = opendynamics.relative_wigner_negativity_from_trajectory(
     Nfock, rhos, times, L, N, K;
-    eps=1e-6,
-    outdir="/home/gustavo/Desktop/DQPT/output/",
+    eps=1e-16,
+    outdir="/home/gustavo/Escritorio/DQPT-in-Kerr-Oscillators/output/WignerRel/Quench3",
     filename=filename,
     tmin=0.0,
     tmax=tf,
@@ -135,9 +141,9 @@ results_file = opendynamics.relative_wigner_negativity_from_trajectory(
 )
 
 #*************************************************************************
-=#
+end
 
-
+#=
 #************************* Fisher Zeros ***********************************
 #--------------- Initial state ----------------
 H1 = -Delta*n1s + K*n2s - epsilon0*n3s
@@ -213,7 +219,7 @@ nz = opendynamics.NzerosCell(G, Gp,
 
 println("Total number of Fisher zeros: ", nz)
 #************************************************************************
-
+=#
 
 
 # ------  Printing results ----------------

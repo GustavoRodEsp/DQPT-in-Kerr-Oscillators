@@ -766,7 +766,7 @@ function relative_wigner_negativity_from_trajectory(Nmax, rhos, times, L, N, K;
     #Time-dependent calculation
     
     open(results_file, "w") do io
-        println(io,"#index t Iplus Iminus Iminus/Iplus Gamma I++ I+- I-+ I--")
+        println(io,"#index t Iplus Iminus Iminus/Iplus Gamma I++ I+- I-+ I--" )
 
         for (step, k) in enumerate(indices)
             t = times[k]
